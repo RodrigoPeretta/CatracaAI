@@ -1,6 +1,9 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { FastifyError, FastifyInstance, FastifyReply } from 'fastify';
 import { config } from '../../shared/config.ts';
+import { toIso } from '../../shared/dates.ts';
+import { listEventsOnSale } from '../events/events.ts';
+import { availableSeats } from '../tickets/tickets.ts';
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest();
 
@@ -24,5 +27,17 @@ export async function partnerApiRoutes(app: FastifyInstance): Promise<void> {
     if ((error.statusCode ?? 500) < 500) return sendError(reply, 422, 'invalid_request');
     request.log.error(error);
     return sendError(reply, 500, 'internal_error');
+  });
+
+  app.get('/events', async () => {
+    const events = await listEventsOnSale();
+    const seats = await availableSeats(events);
+    return events.map((e) => ({
+      id: e.id,
+      name: e.name,
+      startsAt: toIso(e.startsAt),
+      priceCents: e.priceCents,
+      availableSeats: seats.get(e.id),
+    }));
   });
 }

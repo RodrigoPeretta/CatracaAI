@@ -1,14 +1,19 @@
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.ts';
-import { pool } from '../src/shared/db.ts';
+import { pool, query } from '../src/shared/db.ts';
+import { Browser, buy, CARD, createEvent, createPublishedEvent, eventFields, ORGANIZER_A, settle } from './helpers.ts';
 
 const KEY = 'catraca-parceiro-dev';
 
 let app: FastifyInstance;
+let organizer: Browser;
+let participant: Browser;
 
 beforeAll(async () => {
   app = await buildApp();
+  organizer = await new Browser(app).login(ORGANIZER_A);
+  participant = await new Browser(app).signup();
 });
 afterAll(async () => {
   await app.close();
@@ -62,5 +67,46 @@ describe('F04 chave e erros', () => {
       const response = await app.inject({ url });
       expect([response.statusCode, response.headers['content-type']]).toEqual([404, 'text/html; charset=utf-8']);
     }
+  });
+});
+
+type ListedEvent = { id: string; availableSeats: number };
+
+/** O evento na listagem, ou undefined se não está nela. */
+async function listed(eventId: string): Promise<ListedEvent | undefined> {
+  const [status, events] = await call('/events');
+  expect(status).toBe(200);
+  return (events as ListedEvent[]).find((e) => e.id === eventId);
+}
+
+const seatsOf = async (eventId: string) => (await listed(eventId))?.availableSeats;
+
+const cancel = (eventId: string) => query(`UPDATE events SET status = 'cancelled' WHERE id = $1`, [eventId]);
+
+describe('F04 listagem', () => {
+  it('traz só os cinco campos do contrato, e só de evento à venda (R02)', async () => {
+    const fields = eventFields({ capacity: '2', price: '100,00' });
+    const id = await createEvent(organizer, fields);
+    expect(await listed(id)).toBeUndefined();
+
+    await organizer.post(`/organizer/events/${id}/publish`);
+    expect(await listed(id)).toEqual({
+      id,
+      name: fields.name,
+      startsAt: `${fields.startsAt}:00-03:00`,
+      priceCents: 10000,
+      availableSeats: 2,
+    });
+
+    await cancel(id);
+    expect(await listed(id)).toBeUndefined();
+  });
+
+  it('a venda da vitrine reduz as vagas, e a recusa as devolve (R05)', async () => {
+    const id = await createPublishedEvent(organizer, { capacity: '2' });
+    await buy(participant, id, CARD.slowDeclined);
+    expect(await seatsOf(id)).toBe(1);
+    await settle(id);
+    expect(await seatsOf(id)).toBe(2);
   });
 });
