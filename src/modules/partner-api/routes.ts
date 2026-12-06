@@ -2,7 +2,10 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import type { FastifyError, FastifyInstance, FastifyReply } from 'fastify';
 import { config } from '../../shared/config.ts';
 import { toIso } from '../../shared/dates.ts';
+import { isEmail } from '../../shared/form.ts';
 import { listEventsOnSale } from '../events/events.ts';
+import { isValidCard } from '../gateway/simulated.ts';
+import { purchaseTicket } from '../tickets/purchase.ts';
 import { availableSeats } from '../tickets/tickets.ts';
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest();
@@ -14,7 +17,18 @@ function isValidKey(key: unknown): boolean {
 
 const sendError = (reply: FastifyReply, status: number, error: string) => reply.code(status).send({ error });
 
+/** Devolve null se o corpo é inválido. */
+function parsePurchase(body: unknown): { buyerEmail: string; cardNumber: string } | null {
+  const { buyerEmail, cardNumber } = (body ?? {}) as Record<string, unknown>;
+  // O byte nulo não cabe no PostgreSQL.
+  if (typeof buyerEmail !== 'string' || !isEmail(buyerEmail) || buyerEmail.includes('\0')) return null;
+  return isValidCard(cardNumber) ? { buyerEmail, cardNumber } : null;
+}
+
 export async function partnerApiRoutes(app: FastifyInstance): Promise<void> {
+  // Só JSON. O leitor de formulário vem da área web e aceitaria a compra.
+  app.removeContentTypeParser(['application/x-www-form-urlencoded', 'text/plain']);
+
   // Vem antes da leitura do corpo e vale também para caminho que não existe, por causa do setNotFoundHandler abaixo.
   app.addHook('onRequest', async (request, reply) => {
     if (!isValidKey(request.headers['x-api-key'])) return sendError(reply, 401, 'unauthorized');
@@ -39,5 +53,15 @@ export async function partnerApiRoutes(app: FastifyInstance): Promise<void> {
       priceCents: e.priceCents,
       availableSeats: seats.get(e.id),
     }));
+  });
+
+  app.post('/events/:id/purchases', async (request, reply) => {
+    const input = parsePurchase(request.body);
+    if (!input) return sendError(reply, 422, 'invalid_request');
+    const eventId = (request.params as { id: string }).id;
+    const result = await purchaseTicket({ ...input, eventId, buyerUserId: null });
+    if (result === 'event_not_available') return sendError(reply, 404, result);
+    if (result === 'sold_out') return sendError(reply, 409, result);
+    return reply.code(202).send({ ticketId: result.id, code: result.code, status: result.status });
   });
 }

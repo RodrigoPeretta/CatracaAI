@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.ts';
 import { pool, query } from '../src/shared/db.ts';
-import { Browser, buy, CARD, createEvent, createPublishedEvent, eventFields, ORGANIZER_A, settle } from './helpers.ts';
+import { Browser, buy, CARD, createEvent, createPublishedEvent, eventFields, ORGANIZER_A, settle, ticketsOf } from './helpers.ts';
 
 const KEY = 'catraca-parceiro-dev';
 
@@ -108,5 +108,98 @@ describe('F04 listagem', () => {
     expect(await seatsOf(id)).toBe(1);
     await settle(id);
     expect(await seatsOf(id)).toBe(2);
+  });
+});
+
+const purchaseBody = (cardNumber = CARD.approved) => JSON.stringify({ buyerEmail: 'ana@example.com', cardNumber });
+
+function purchase(eventId: string, payload?: string, contentType = 'application/json') {
+  return call(`/events/${eventId}/purchases`, { method: 'POST', payload: payload ?? purchaseBody(), contentType });
+}
+
+describe('F04 compra', () => {
+  it('responde 202 com o ingresso pendente, sem vínculo com conta (R06)', async () => {
+    const id = await createPublishedEvent(organizer);
+    const [status, body] = await purchase(id);
+    const [ticket] = await ticketsOf(id);
+    expect([status, body]).toEqual([202, { ticketId: ticket!.id, code: ticket!.code, status: 'pending' }]);
+    expect(await query('SELECT buyer_user_id, buyer_email FROM tickets WHERE event_id = $1', [id])).toEqual([
+      { buyer_user_id: null, buyer_email: 'ana@example.com' },
+    ]);
+  });
+
+  it('corpo inválido responde 422, antes do 404 e do 409, e não cria ingresso', async () => {
+    const onSale = await createPublishedEvent(organizer);
+    const soldOut = await createPublishedEvent(organizer, { capacity: '1' });
+    await purchase(soldOut);
+
+    const email = 'ana@example.com';
+    const cardNumber = CARD.approved;
+    const json = [
+      {},
+      [],
+      null,
+      'texto',
+      42,
+      true,
+      { cardNumber },
+      { buyerEmail: email },
+      { buyerEmail: null, cardNumber },
+      { buyerEmail: '', cardNumber },
+      { buyerEmail: 'ana', cardNumber },
+      { buyerEmail: 'ana@', cardNumber },
+      { buyerEmail: ' ana@example.com', cardNumber },
+      { buyerEmail: 'a\0na@example.com', cardNumber },
+      { buyerEmail: [email], cardNumber },
+      { buyerEmail: email, cardNumber: '123' },
+      { buyerEmail: email, cardNumber: Number(cardNumber) },
+      { buyerEmail: email, cardNumber: [cardNumber] },
+      { buyerEmail: email, cardNumber: `${cardNumber}\n` },
+    ].map((body) => [JSON.stringify(body), 'application/json']);
+    const raw = [
+      ['{', 'application/json'],
+      ['', 'application/json'],
+      ['{"__proto__":{}}', 'application/json'],
+      [`{"buyerEmail":"${'a'.repeat(2 * 1024 * 1024)}"}`, 'application/json'],
+      [purchaseBody(), 'text/plain'],
+      [purchaseBody(), 'text/xml'],
+      [purchaseBody(), 'invalido'],
+      [purchaseBody(), ''],
+      [new URLSearchParams({ buyerEmail: email, cardNumber }).toString(), 'application/x-www-form-urlencoded'],
+    ];
+    for (const eventId of ['evt_00', '%ZZ', 'a'.repeat(500), onSale, soldOut]) {
+      for (const [payload, contentType] of [...json, ...raw]) {
+        const label = `${eventId} ${contentType} ${payload!.slice(0, 80)}`;
+        expect(await purchase(eventId, payload, contentType), label).toEqual(error(422, 'invalid_request'));
+      }
+      const noBody = await call(`/events/${eventId}/purchases`, { method: 'POST' });
+      expect(noBody, eventId).toEqual(error(422, 'invalid_request'));
+    }
+    expect(await ticketsOf(onSale)).toEqual([]);
+  });
+
+  it('evento inexistente, em rascunho ou cancelado responde 404 (R02)', async () => {
+    const draft = await createEvent(organizer);
+    // Esgotado e cancelado: o 404 vem antes do 409.
+    const cancelled = await createPublishedEvent(organizer, { capacity: '1' });
+    await purchase(cancelled);
+    await cancel(cancelled);
+    for (const id of ['evt_00', '%00', '%ZZ', 'a'.repeat(500), draft, cancelled]) {
+      expect(await purchase(id), id).toEqual(error(404, 'event_not_available'));
+    }
+  });
+
+  it('a vitrine e a API disputam as mesmas vagas (R05, R07)', async () => {
+    const id = await createPublishedEvent(organizer, { capacity: '2' });
+    await buy(participant, id);
+    expect(await seatsOf(id)).toBe(1);
+    expect((await purchase(id, purchaseBody(CARD.declined)))[0]).toBe(202);
+    expect(await seatsOf(id)).toBe(0);
+    expect(await purchase(id)).toEqual(error(409, 'sold_out'));
+    expect((await participant.get(`/events/${id}`)).body).toContain('Ingressos esgotados');
+    expect((await buy(participant, id)).statusCode).toBe(409);
+
+    await settle(id); // a recusa devolve a vaga
+    expect(await seatsOf(id)).toBe(1);
   });
 });
