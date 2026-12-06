@@ -60,7 +60,7 @@ describe('F01 contas', () => {
     const repeated = await browser.post('/signup', { name: 'X', email: PARTICIPANT.email, password: 'x' });
     expect(repeated.statusCode).toBe(409);
     expect(repeated.body).toContain('E-mail já cadastrado');
-    for (const bad of [{ name: '' }, { email: 'ruim' }, { password: '' }]) {
+    for (const bad of [{ name: '' }, { email: 'ruim' }, { email: `${'a'.repeat(6000)}@example.com` }, { password: '' }]) {
       const form = { name: 'X', email: uniqueEmail(), password: 'x', ...bad };
       expect((await browser.post('/signup', form)).statusCode).toBe(422);
     }

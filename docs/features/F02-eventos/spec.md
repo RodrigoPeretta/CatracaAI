@@ -18,6 +18,7 @@ Entrega o evento, a página de gestão e a vitrine. Consome de F01 a sessão e `
 - `loadOwnedEvent(request)`: o evento do organizador logado, ou 404.
 - `lockEvent(tx, eventId)`: lê com `FOR UPDATE`.
 - `listEventsOnSale()` e `findEventOnSale(id)`: só publicados e não cancelados.
+- `sendManagementPage(reply, event, { message })`: responde com a página de gestão e uma mensagem.
 - `managementSections`: lista de `(event) => Promise<Html>`, renderizada em ordem na página de gestão.
 
 ## Comportamento

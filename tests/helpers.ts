@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { toInputValue } from '../src/shared/dates.ts';
 import { SEED_USERS } from '../src/shared/seed.ts';
 
 export const [ORGANIZER_A, ORGANIZER_B, PARTICIPANT] = SEED_USERS;
@@ -43,4 +44,28 @@ export class Browser {
     if (cookie) this.session = cookie.value ? `catraca_session=${cookie.value}` : '';
     return response;
   }
+}
+
+/** Valor de um campo datetime-local, no horário de Brasília. */
+export function inDays(days: number): string {
+  return toInputValue(new Date(Date.now() + days * 24 * 60 * 60 * 1000));
+}
+
+export function eventFields(overrides: Record<string, string> = {}): Record<string, string> {
+  const name = `Evento ${Date.now()}-${++counter}`;
+  return { name, venue: 'Bar da Praça', startsAt: inDays(30), capacity: '10', price: '100,00', ...overrides };
+}
+
+/** Cria um evento pela interface e devolve o id. */
+export async function createEvent(organizer: Browser, overrides: Record<string, string> = {}): Promise<string> {
+  const response = await organizer.post('/organizer/events', eventFields(overrides));
+  if (response.statusCode !== 303) throw new Error(`criação falhou: ${response.statusCode}`);
+  return String(response.headers.location).split('/').at(-1)!;
+}
+
+export async function createPublishedEvent(organizer: Browser, overrides: Record<string, string> = {}): Promise<string> {
+  const id = await createEvent(organizer, overrides);
+  const response = await organizer.post(`/organizer/events/${id}/publish`);
+  if (response.statusCode !== 303) throw new Error(`publicação falhou: ${response.statusCode}`);
+  return id;
 }
