@@ -179,3 +179,118 @@ describe('F06 bloqueios do evento cancelado', () => {
     expect(await snapshot()).toEqual(before);
   });
 });
+
+describe('F06 concorrência', () => {
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  /** Trava um ingresso em outra transação, como faria o worker, com o status dado. Devolve a conexão aberta. */
+  async function holdTicket(ticketId: string, status: string) {
+    const tx = await pool.connect();
+    await tx.query('BEGIN');
+    const { rows } = await tx.query<{ pid: number }>('SELECT pg_backend_pid() AS pid');
+    await tx.query('UPDATE tickets SET status = $1 WHERE id = $2', [status, ticketId]);
+    return {
+      /** Espera até que outra transação esteja parada nesta. */
+      blocking: () =>
+        expect
+          .poll(() => query('SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))', [rows[0]!.pid]), {
+            timeout: 5_000,
+          })
+          .toHaveLength(1),
+      commit: async () => {
+        await tx.query('COMMIT');
+        tx.release();
+      },
+    };
+  }
+
+  it('gateway que responde no mesmo instante: o confirmado é estornado, e o recusado fica (R11)', async () => {
+    for (const [answer, final] of [['confirmed', 'refunded'], ['declined', 'declined']] as const) {
+      const id = await createPublishedEvent(a);
+      await buy(participant, id);
+      const gateway = await holdTicket((await ticketsOf(id))[0]!.id, answer);
+      const cancelling = cancelEvent(id);
+      await gateway.blocking(); // o UPDATE do cancelamento já viu a linha pendente e espera por ela
+      await gateway.commit();
+      expect(await cancelling).toBeNull();
+      expect(await statuses(id)).toEqual([final]);
+    }
+  });
+
+  it('o worker não espera pelo cancelamento em andamento, e a compra espera e é recusada', async () => {
+    const id = await createPublishedEvent(a);
+    await buy(participant, id);
+    await buy(participant, id);
+    const [first, second] = await ticketsOf(id);
+    await query('UPDATE tickets SET gateway_due_at = now() WHERE event_id = $1', [id]);
+    // O cancelamento trava o primeiro ingresso e para no segundo.
+    const other = await holdTicket(second!.id, 'pending');
+    const cancelling = cancelEvent(id);
+    await other.blocking();
+    const buying = buy(participant, id);
+    await settleDueTickets();
+    expect(await statuses(id)).toEqual(['pending', 'pending']);
+    await other.commit();
+    expect(await cancelling).toBeNull();
+    expect((await buying).statusCode).toBe(404);
+    await settleDueTickets();
+    expect((await ticketsOf(id)).map((t) => [t.id, t.status])).toEqual([[first!.id, 'cancelled'], [second!.id, 'cancelled']]);
+  });
+
+  it('cancelamentos simultâneos: só um vale', async () => {
+    const id = await eventWithTickets();
+    const responses = await Promise.all(Array.from({ length: 8 }, () => a.post(`/organizer/events/${id}/cancel`)));
+    expect(responses.map((r) => r.statusCode).sort()).toEqual([303, ...Array<number>(7).fill(409)]);
+    expect(await statuses(id)).toEqual(['refunded', 'declined', 'cancelled']);
+  });
+
+  it('compras, gateway e cancelamento ao mesmo tempo, em 30 eventos, não deixam pendente nem confirmado (X13)', async () => {
+    const seen = new Set<string>();
+    const cards = [CARD.approved, CARD.declined];
+
+    async function race(cancelAfterMs: number) {
+      const id = await createPublishedEvent(a, { capacity: '100' });
+      const buyMany = (n: number) => Array.from({ length: n }, (_, i) => buy(participant, id, cards[i % 2]));
+      await Promise.all(buyMany(20));
+      // As respostas do gateway vencem espalhadas em 60 ms, em volta do cancelamento.
+      await query(
+        `UPDATE tickets SET gateway_due_at = clock_timestamp() + random() * interval '60 milliseconds' WHERE event_id = $1`,
+        [id],
+      );
+      const before = buyMany(15);
+      const cancelling = sleep(cancelAfterMs).then(() => a.post(`/organizer/events/${id}/cancel`));
+      const after = sleep(cancelAfterMs).then(() => Promise.all(buyMany(15)));
+      const codes = [...(await Promise.all(before)), ...(await after)].map((r) => r.statusCode);
+      expect((await cancelling).statusCode).toBe(303);
+
+      for (const code of codes) expect([303, 404]).toContain(code);
+      const final = await statuses(id);
+      expect(final).toHaveLength(20 + codes.filter((c) => c === 303).length);
+      for (const status of final) expect(['refunded', 'cancelled', 'declined']).toContain(status);
+      const wrong = `SELECT id FROM tickets WHERE event_id = $1 AND status = 'refunded' AND gateway_outcome = 'declined'`;
+      expect(await query(wrong, [id])).toEqual([]);
+
+      await settle(id); // respostas tardias
+      expect(await statuses(id)).toEqual(final);
+      for (const value of [...codes, ...final]) seen.add(String(value));
+    }
+
+    for (let round = 0; round < 10; round++) {
+      let running = true;
+      const worker = (async () => {
+        while (running) {
+          await settleDueTickets();
+          await sleep(2);
+        }
+      })();
+      try {
+        await Promise.all([0, 15, 30].map((ms) => race(ms + round * 3)));
+      } finally {
+        running = false;
+        await worker;
+      }
+    }
+    // Garante que a corrida aconteceu: compras aceitas e recusadas, e os três destinos de ingresso.
+    expect([...seen].sort()).toEqual(['303', '404', 'cancelled', 'declined', 'refunded']);
+  });
+});
