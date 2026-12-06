@@ -1,0 +1,31 @@
+#!/bin/sh
+# Comandos do projeto: up, down e gates.
+set -eu
+cd "$(dirname "$0")"
+
+PROJECT="${COMPOSE_PROJECT_NAME:-catraca}"
+
+product() { docker compose -p "$PROJECT" -f compose.yaml "$@"; }
+gates() { docker compose -p "$PROJECT-gates" -f compose.gates.yaml "$@"; }
+clean_gates() { gates down -v --remove-orphans >/dev/null 2>&1 || true; }
+
+case "${1:-}" in
+  up)
+    product up -d --build --wait
+    echo "Catraca no ar: http://localhost:${CATRACA_PORT:-3080}"
+    ;;
+  down)
+    product down --remove-orphans
+    clean_gates
+    ;;
+  gates)
+    trap clean_gates EXIT
+    trap 'exit 130' INT TERM
+    gates build gates
+    gates run --rm -T gates
+    ;;
+  *)
+    echo "uso: ./catraca up | down | gates" >&2
+    exit 2
+    ;;
+esac
