@@ -6,9 +6,9 @@
       "id": "F01",
       "name": "Fundação e contas",
       "wave": 1,
-      "status": "specified",
+      "status": "done",
       "path": "docs/features/F01-fundacao",
-      "latestReport": null
+      "latestReport": "docs/features/F01-fundacao/reports/eval-01.md"
     },
     {
       "id": "F02",
