@@ -239,3 +239,24 @@ describe('F04 consulta', () => {
     }
   });
 });
+
+describe('F04 concorrência', () => {
+  it('30 compras simultâneas para 5 vagas dão 5 respostas 202 e 25 respostas 409, em 10 eventos (R07)', async () => {
+    for (let round = 0; round < 10; round++) {
+      const id = await createPublishedEvent(organizer, { capacity: '5' });
+      const responses = await Promise.all(Array.from({ length: 30 }, () => purchase(id)));
+      const count = (status: number) => responses.filter(([s]) => s === status).length;
+      expect([count(202), count(409)]).toEqual([5, 25]);
+      expect(await ticketsOf(id)).toHaveLength(5);
+    }
+  });
+
+  it('vitrine e API ao mesmo tempo também não passam da lotação (R07)', async () => {
+    for (let round = 0; round < 10; round++) {
+      const id = await createPublishedEvent(organizer, { capacity: '5' });
+      await Promise.all(Array.from({ length: 15 }, () => [purchase(id), buy(participant, id)]).flat());
+      expect(await ticketsOf(id)).toHaveLength(5);
+      expect(await seatsOf(id)).toBe(0);
+    }
+  });
+});
