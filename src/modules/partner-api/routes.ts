@@ -6,7 +6,7 @@ import { isEmail } from '../../shared/form.ts';
 import { listEventsOnSale } from '../events/events.ts';
 import { isValidCard } from '../gateway/simulated.ts';
 import { purchaseTicket } from '../tickets/purchase.ts';
-import { availableSeats } from '../tickets/tickets.ts';
+import { availableSeats, findTicket } from '../tickets/tickets.ts';
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest();
 
@@ -63,5 +63,17 @@ export async function partnerApiRoutes(app: FastifyInstance): Promise<void> {
     if (result === 'event_not_available') return sendError(reply, 404, result);
     if (result === 'sold_out') return sendError(reply, 409, result);
     return reply.code(202).send({ ticketId: result.id, code: result.code, status: result.status });
+  });
+
+  app.get('/tickets/:id', async (request, reply) => {
+    const ticket = await findTicket((request.params as { id: string }).id);
+    if (!ticket) return sendError(reply, 404, 'ticket_not_found');
+    return {
+      ticketId: ticket.id,
+      code: ticket.code,
+      eventId: ticket.eventId,
+      status: ticket.status,
+      checkedIn: ticket.checkedInAt !== null,
+    };
   });
 }

@@ -203,3 +203,39 @@ describe('F04 compra', () => {
     expect(await seatsOf(id)).toBe(1);
   });
 });
+
+describe('F04 consulta', () => {
+  it('mostra a resposta do gateway, de ingresso de qualquer canal (R08)', async () => {
+    const id = await createPublishedEvent(organizer);
+    await purchase(id, purchaseBody(CARD.approved));
+    await purchase(id, purchaseBody(CARD.declined));
+    await buy(participant, id, CARD.approved);
+    const tickets = await ticketsOf(id);
+    const expectStatuses = async (statuses: string[]) => {
+      for (const [i, t] of tickets.entries()) {
+        const body = { ticketId: t.id, code: t.code, eventId: id, status: statuses[i], checkedIn: false };
+        expect(await call(`/tickets/${t.id}`)).toEqual([200, body]);
+      }
+    };
+    await expectStatuses(['pending', 'pending', 'pending']);
+    await settle(id);
+    await expectStatuses(['confirmed', 'declined', 'confirmed']);
+  });
+
+  it('mostra o check-in e o efeito do cancelamento (R10, R11)', async () => {
+    const id = await createPublishedEvent(organizer);
+    const [, { ticketId }] = await purchase(id);
+    await query(`UPDATE tickets SET status = 'confirmed', checked_in_at = now() WHERE id = $1`, [ticketId]);
+    expect((await call(`/tickets/${ticketId}`))[1]).toMatchObject({ status: 'confirmed', checkedIn: true });
+    for (const status of ['refunded', 'cancelled']) {
+      await query('UPDATE tickets SET status = $1 WHERE id = $2', [status, ticketId]);
+      expect((await call(`/tickets/${ticketId}`))[1]).toMatchObject({ status });
+    }
+  });
+
+  it('ingresso inexistente responde 404', async () => {
+    for (const id of ['tkt_00', 'evt_00', '%00', '%ZZ', 'a'.repeat(500)]) {
+      expect(await call(`/tickets/${id}`), id).toEqual(error(404, 'ticket_not_found'));
+    }
+  });
+});
