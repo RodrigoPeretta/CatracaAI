@@ -22,15 +22,15 @@
       "id": "F03",
       "name": "Compra e pagamento",
       "wave": 3,
-      "status": "specified",
+      "status": "done",
       "path": "docs/features/F03-compra",
-      "latestReport": null
+      "latestReport": "docs/features/F03-compra/reports/eval-01.md"
     },
     {
       "id": "F04",
       "name": "API de parceiros",
       "wave": 4,
-      "status": "specified",
+      "status": "implementing",
       "path": "docs/features/F04-api-parceiros",
       "latestReport": null
     },
@@ -38,7 +38,7 @@
       "id": "F05",
       "name": "Check-in",
       "wave": 4,
-      "status": "specified",
+      "status": "implementing",
       "path": "docs/features/F05-checkin",
       "latestReport": null
     },
@@ -46,7 +46,7 @@
       "id": "F06",
       "name": "Cancelamento",
       "wave": 4,
-      "status": "specified",
+      "status": "implementing",
       "path": "docs/features/F06-cancelamento",
       "latestReport": null
     },
