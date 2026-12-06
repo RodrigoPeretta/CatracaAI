@@ -2,8 +2,10 @@ import cookie from '@fastify/cookie';
 import formbody from '@fastify/formbody';
 import Fastify from 'fastify';
 import type { FastifyError, FastifyInstance } from 'fastify';
-import { loadUser, requireRole } from './modules/accounts/auth.ts';
+import { loadUser } from './modules/accounts/auth.ts';
 import { accountRoutes } from './modules/accounts/routes.ts';
+import { organizerEventRoutes } from './modules/events/organizer-routes.ts';
+import { storefrontRoutes } from './modules/events/storefront-routes.ts';
 import { query } from './shared/db.ts';
 import { notFound } from './shared/errors.ts';
 import { html, sendPage } from './shared/html.ts';
@@ -35,11 +37,8 @@ export async function buildApp(options: { logger?: boolean } = {}): Promise<Fast
   });
 
   await app.register(accountRoutes);
-
-  app.get('/', (_request, reply) => sendPage(reply, { title: 'Eventos', body: html`<p>Nenhum evento à venda.</p>` }));
-  app.get('/organizer/events', { onRequest: requireRole('organizer') }, (_request, reply) =>
-    sendPage(reply, { title: 'Meus eventos', body: html`<p>Nenhum evento.</p>` }),
-  );
+  await app.register(storefrontRoutes);
+  await app.register(organizerEventRoutes);
 
   return app;
 }
