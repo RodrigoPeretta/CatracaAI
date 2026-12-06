@@ -3,8 +3,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.ts';
 import { CHECK_IN, decideCheckIn } from '../src/modules/checkin/decision.ts';
 import { checkIn } from '../src/modules/checkin/operation.ts';
+import { lockEvent } from '../src/modules/events/events.ts';
 import type { Ticket } from '../src/modules/tickets/tickets.ts';
-import { pool, query } from '../src/shared/db.ts';
+import { pool, query, withTransaction } from '../src/shared/db.ts';
+import type { Tx } from '../src/shared/db.ts';
 import { Browser, buy, CARD, createPublishedEvent, ORGANIZER_A, ORGANIZER_B, settle, ticketsOf } from './helpers.ts';
 
 let app: FastifyInstance;
@@ -164,5 +166,49 @@ describe('F05 página de gestão', () => {
     expect(statusOf((await submit(organizer, other.id, code)).body)).toBe('Ingresso inválido para este evento');
     expect(await marks(id)).toEqual([false]);
     expect(statusOf((await submit(organizer, id, code)).body)).toBe('Entrada liberada');
+  });
+});
+
+describe('F05 simultaneidade', () => {
+  it('10 check-ins do mesmo código liberam uma entrada só, em 10 rodadas (F05-A3)', async () => {
+    for (let round = 0; round < 10; round++) {
+      const { id, codes } = await eventWith(CARD.approved);
+      const url = `/organizer/events/${id}/check-in`;
+      const pages = await Promise.all(Array.from({ length: 10 }, () => organizer.post(url, { code: codes[0]! })));
+      const count = (message: string) => pages.filter((p) => p.body.includes(message)).length;
+      expect([count('Entrada liberada'), count('Ingresso já utilizado')]).toEqual([1, 9]);
+    }
+  });
+
+  /** Segura a trava do evento, espera o check-in parar nela, aplica `change` e solta. */
+  async function checkInDuring(eventId: string, code: string, change: (tx: Tx) => Promise<unknown>) {
+    let result!: ReturnType<typeof checkIn>;
+    await withTransaction(async (tx) => {
+      await lockEvent(tx, eventId);
+      const { rows } = await tx.query<{ pid: number }>('SELECT pg_backend_pid() AS pid');
+      result = checkIn(eventId, code);
+      const waiting = 'SELECT pid FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))';
+      await expect.poll(async () => (await query(waiting, [rows[0]!.pid])).length, { timeout: 3_000 }).toBe(1);
+      await change(tx);
+    });
+    return result;
+  }
+
+  it('cancelamento em andamento: o check-in espera e responde evento cancelado', async () => {
+    const { id, codes } = await eventWith(CARD.approved);
+    const message = await checkInDuring(id, codes[0]!, async (tx) => {
+      await tx.query(CANCEL_EVENT, [id]);
+      await tx.query(CANCEL_TICKETS, [id]);
+    });
+    expect(message).toBe('Evento cancelado');
+    expect(await marks(id)).toEqual([false]);
+  });
+
+  it('o ingresso é lido depois da trava', async () => {
+    const { id, codes } = await eventWith(CARD.approved);
+    const message = await checkInDuring(id, codes[0]!, (tx) =>
+      tx.query('UPDATE tickets SET checked_in_at = now() WHERE event_id = $1', [id]),
+    );
+    expect(message).toBe('Ingresso já utilizado');
   });
 });
