@@ -17,8 +17,9 @@ Entrega a compra, o gateway simulado e "Meus ingressos". Consome de F01 a sessã
 ## Interfaces providas
 
 - `purchaseTicket({ eventId, buyerEmail, buyerUserId, cardNumber })`: devolve o ingresso, ou `event_not_available`, ou `sold_out`. Não conhece HTTP; a vitrine e F04 usam a mesma função.
-- `availableSeats(event)`: R05, sendo zero em evento cancelado.
-- `findTicket(id)` e `findTicketByCode(code)`.
+- `availableSeats(events)` e `availableSeatsOf(event)`: R05, sendo zero em evento cancelado.
+- `countOccupiedSeats(tx, eventId)`: para uso sob a trava do evento.
+- `findTicket(id)` e `findTicketByCode(code, tx)`.
 - `isValidCard(value)`: texto com exatamente 16 dígitos.
 
 ## Fluxo da compra
@@ -34,4 +35,4 @@ Entrega a compra, o gateway simulado e "Meus ingressos". Consome de F01 a sessã
 - `POST /events/:id/purchases` com `cardNumber`: 303 para `/my-tickets`; cartão inválido 422; esgotado 409 com `Ingressos esgotados`; fora de venda 404.
 - Sem vaga, `/` e `/events/:id` mostram `Ingressos esgotados` no lugar da compra.
 - A edição de F02 passa a rejeitar, com 409, lotação menor que as vagas ocupadas.
-- `GATEWAY_TIME_SCALE` (padrão 1) encurta os prazos só nos testes.
+- Não há opção de encurtar os prazos: os testes antecipam o vencimento direto no banco.

@@ -49,10 +49,16 @@ export async function listOrganizerEvents(organizerId: string): Promise<Event[]>
 
 /** A linha do evento é a trava de compra, edição, publicação, cancelamento e check-in (docs/arquitetura.md). */
 export async function lockEvent(tx: Tx, id: string): Promise<Event> {
-  if (!isEventId(id)) throw notFound();
+  const event = await tryLockEvent(tx, id);
+  if (!event) throw notFound();
+  return event;
+}
+
+/** Como lockEvent, mas devolve null se o evento não existe. */
+export async function tryLockEvent(tx: Tx, id: string): Promise<Event | null> {
+  if (!isEventId(id)) return null;
   const { rows } = await tx.query<Event>(`${SELECT} WHERE id = $1 FOR UPDATE`, [id]);
-  if (!rows[0]) throw notFound();
-  return rows[0];
+  return rows[0] ?? null;
 }
 
 export async function updateEvent(tx: Tx, id: string, input: EventInput): Promise<void> {
