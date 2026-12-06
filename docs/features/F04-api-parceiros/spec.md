@@ -17,9 +17,11 @@ Entrega as três rotas de contrato fixo. Consome de F02 `listEventsOnSale`; de F
 
 - Chave padrão: `catraca-parceiro-dev`.
 - Corpo ausente, JSON malformado, outro `Content-Type`, campo faltando, e-mail malformado ou `cardNumber` que não seja texto de 16 dígitos: 422.
+- URL malformada (`%ZZ`) ou id longo demais o Fastify recusa antes dos hooks; as opções do servidor os levam à API como id inexistente.
+- Caminho ou método desconhecido, com chave válida: 404 `not_found`. Falha inesperada: 500 `internal_error`.
 - A compra grava `buyer_user_id` nulo.
 - `startsAt` em ISO 8601 com `-03:00`. `checkedIn` é verdadeiro quando `checked_in_at` está preenchido.
 
 ## Arquivos
 
-`src/modules/partner-api/` e `tests/partner-api.test.ts`. Fora deles, só o registro em `src/app.ts` e a chave em `src/shared/config.ts`.
+`src/modules/partner-api/` e `tests/partner-api.test.ts`. Fora deles, só o registro em `src/app.ts`, com as opções do servidor, e a chave em `src/shared/config.ts`.

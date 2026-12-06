@@ -5,15 +5,18 @@ import type { FastifyError, FastifyInstance } from 'fastify';
 import { loadUser } from './modules/accounts/auth.ts';
 import { accountRoutes } from './modules/accounts/routes.ts';
 import { cancellationRoutes } from './modules/cancellation/routes.ts';
+import { checkInRoutes } from './modules/checkin/routes.ts';
 import { organizerEventRoutes } from './modules/events/organizer-routes.ts';
 import { storefrontRoutes } from './modules/events/storefront-routes.ts';
+import { partnerApiRoutes } from './modules/partner-api/routes.ts';
+import { partnerServerOptions } from './modules/partner-api/server-options.ts';
 import { ticketRoutes } from './modules/tickets/routes.ts';
 import { query } from './shared/db.ts';
 import { notFound } from './shared/errors.ts';
 import { html, sendPage } from './shared/html.ts';
 
 export async function buildApp(options: { logger?: boolean } = {}): Promise<FastifyInstance> {
-  const app = Fastify({ logger: options.logger ?? false });
+  const app = Fastify({ ...partnerServerOptions, logger: options.logger ?? false });
   await app.register(cookie);
   await app.register(formbody);
 
@@ -43,6 +46,8 @@ export async function buildApp(options: { logger?: boolean } = {}): Promise<Fast
   await app.register(organizerEventRoutes);
   await app.register(ticketRoutes);
   await app.register(cancellationRoutes);
+  await app.register(checkInRoutes);
+  await app.register(partnerApiRoutes, { prefix: '/api/partner' });
 
   return app;
 }
