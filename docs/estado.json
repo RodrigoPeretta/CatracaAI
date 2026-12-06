@@ -30,33 +30,33 @@
       "id": "F04",
       "name": "API de parceiros",
       "wave": 4,
-      "status": "evaluating",
+      "status": "done",
       "path": "docs/features/F04-api-parceiros",
-      "latestReport": null
+      "latestReport": "docs/features/F04-api-parceiros/reports/eval-01.md"
     },
     {
       "id": "F05",
       "name": "Check-in",
       "wave": 4,
-      "status": "evaluating",
+      "status": "done",
       "path": "docs/features/F05-checkin",
-      "latestReport": null
+      "latestReport": "docs/features/F05-checkin/reports/eval-01.md"
     },
     {
       "id": "F06",
       "name": "Cancelamento",
       "wave": 4,
-      "status": "evaluating",
+      "status": "done",
       "path": "docs/features/F06-cancelamento",
-      "latestReport": null
+      "latestReport": "docs/features/F06-cancelamento/reports/eval-01.md"
     },
     {
       "id": "F07",
       "name": "Painel",
       "wave": 5,
-      "status": "specified",
+      "status": "done",
       "path": "docs/features/F07-painel",
-      "latestReport": null
+      "latestReport": "docs/features/F07-painel/reports/eval-01.md"
     }
   ]
 }
