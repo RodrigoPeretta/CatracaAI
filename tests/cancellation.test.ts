@@ -173,7 +173,8 @@ describe('F06 bloqueios do evento cancelado', () => {
     for (const { body } of [...attempts, await a.get(url)]) {
       expect(body).toContain('<strong>cancelado</strong>');
       expect(body).not.toContain('name="capacity"');
-      expect(body).not.toContain(`action="${url}`);
+      // O formulário do check-in continua: a resposta dele em evento cancelado é de R10.
+      for (const action of ['', '/publish', '/cancel']) expect(body).not.toContain(`action="${url}${action}"`);
     }
     expect(attempts.map((r) => r.statusCode)).toEqual([409, 409, 409, 409]);
     expect(await snapshot()).toEqual(before);
