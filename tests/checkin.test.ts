@@ -1,11 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.ts';
-import { decideCheckIn } from '../src/modules/checkin/decision.ts';
+import { CHECK_IN, decideCheckIn } from '../src/modules/checkin/decision.ts';
 import { checkIn } from '../src/modules/checkin/operation.ts';
 import type { Ticket } from '../src/modules/tickets/tickets.ts';
 import { pool, query } from '../src/shared/db.ts';
-import { Browser, buy, CARD, createPublishedEvent, ORGANIZER_A, settle, ticketsOf } from './helpers.ts';
+import { Browser, buy, CARD, createPublishedEvent, ORGANIZER_A, ORGANIZER_B, settle, ticketsOf } from './helpers.ts';
 
 let app: FastifyInstance;
 let organizer: Browser;
@@ -109,5 +109,60 @@ describe('F05 operação', () => {
     expect(await checkIn(id, 'ZZZZZZZZ')).toBe('Ingresso inválido para este evento');
     expect(await marks(id)).toEqual([false, true, false]);
     expect(await marks(other.id)).toEqual([false]);
+  });
+});
+
+describe('F05 página de gestão', () => {
+  const submit = (browser: Browser, eventId: string, code: string) =>
+    browser.post(`/organizer/events/${eventId}/check-in`, { code });
+  const statusOf = (body: string) => /<p role="status">(.*?)<\/p>/.exec(body)?.[1];
+
+  it('responde 200 com a página de gestão e a mensagem; ignora espaços e caixa', async () => {
+    const { id, codes } = await eventWith(CARD.approved);
+    const first = await submit(organizer, id, `  ${codes[0]!.toLowerCase()} `);
+    expect([first.statusCode, statusOf(first.body)]).toEqual([200, 'Entrada liberada']);
+    expect(first.body).toContain('Dados do evento');
+    expect(first.body).toContain(`action="/organizer/events/${id}/check-in"`);
+    expect(statusOf((await submit(organizer, id, codes[0]!)).body)).toBe('Ingresso já utilizado');
+  });
+
+  it('código vazio, ausente ou estranho é inexistente', async () => {
+    const { id } = await eventWith(CARD.approved);
+    for (const code of ['', '   ', 'ZZZZZZZZ', "' OR 1=1 --", '\0', 'ç'.repeat(500)]) {
+      const response = await submit(organizer, id, code);
+      expect([response.statusCode, statusOf(response.body)], code).toEqual([200, 'Ingresso inválido para este evento']);
+    }
+    const missing = await organizer.post(`/organizer/events/${id}/check-in`);
+    expect(statusOf(missing.body)).toBe('Ingresso inválido para este evento');
+  });
+
+  it('a página sem resultado não contém nenhuma das mensagens', async () => {
+    const { id } = await eventWith();
+    const { body } = await organizer.get(`/organizer/events/${id}`);
+    for (const message of Object.values(CHECK_IN)) expect(body).not.toContain(message);
+  });
+
+  it('o campo continua na página do evento cancelado (X15)', async () => {
+    const { id, codes } = await eventWith(CARD.approved);
+    const other = await eventWith(CARD.approved);
+    await simulateCancellation(id);
+    expect((await organizer.get(`/organizer/events/${id}`)).body).toContain('name="code"');
+    expect(statusOf((await submit(organizer, id, codes[0]!)).body)).toBe('Evento cancelado');
+    expect(statusOf((await submit(organizer, id, other.codes[0]!)).body)).toBe('Ingresso inválido para este evento');
+  });
+
+  it('só o dono faz check-in, e o código vale só no próprio evento (X09)', async () => {
+    const { id, codes } = await eventWith(CARD.approved);
+    const other = await eventWith(CARD.approved);
+    const code = codes[0]!;
+    const organizerB = await new Browser(app).login(ORGANIZER_B);
+    expect((await submit(organizerB, id, code)).statusCode).toBe(404);
+    expect((await submit(organizer, 'evt_0', code)).statusCode).toBe(404);
+    expect((await submit(participant, id, code)).statusCode).toBe(403);
+    const visitor = await submit(new Browser(app), id, code);
+    expect([visitor.statusCode, visitor.headers.location]).toEqual([303, '/login']);
+    expect(statusOf((await submit(organizer, other.id, code)).body)).toBe('Ingresso inválido para este evento');
+    expect(await marks(id)).toEqual([false]);
+    expect(statusOf((await submit(organizer, id, code)).body)).toBe('Entrada liberada');
   });
 });
