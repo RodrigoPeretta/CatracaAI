@@ -4,6 +4,7 @@ import Fastify from 'fastify';
 import type { FastifyError, FastifyInstance } from 'fastify';
 import { loadUser } from './modules/accounts/auth.ts';
 import { accountRoutes } from './modules/accounts/routes.ts';
+import { cancellationRoutes } from './modules/cancellation/routes.ts';
 import { checkInRoutes } from './modules/checkin/routes.ts';
 import { organizerEventRoutes } from './modules/events/organizer-routes.ts';
 import { storefrontRoutes } from './modules/events/storefront-routes.ts';
@@ -44,6 +45,7 @@ export async function buildApp(options: { logger?: boolean } = {}): Promise<Fast
   await app.register(storefrontRoutes);
   await app.register(organizerEventRoutes);
   await app.register(ticketRoutes);
+  await app.register(cancellationRoutes);
   await app.register(checkInRoutes);
   await app.register(partnerApiRoutes, { prefix: '/api/partner' });
 
