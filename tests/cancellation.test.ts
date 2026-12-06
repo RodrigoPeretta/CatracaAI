@@ -153,3 +153,29 @@ describe('F06 página de gestão', () => {
     }
   });
 });
+
+describe('F06 bloqueios do evento cancelado', () => {
+  it('recusa edição e publicação, mesmo de formulário aberto antes do cancelamento (R11)', async () => {
+    const fields = eventFields();
+    const id = await createPublishedEvent(a, fields);
+    const url = `/organizer/events/${id}`;
+    expect((await a.get(url)).body).toContain('name="capacity"');
+    await a.post(`${url}/cancel`);
+
+    const snapshot = () => query('SELECT * FROM events WHERE id = $1', [id]);
+    const before = await snapshot();
+    const attempts = [
+      await a.post(url, { ...fields, name: 'Nome novo', capacity: '50' }),
+      await a.post(url, {}),
+      await a.post(`${url}/publish`),
+      await a.post(`${url}/cancel`),
+    ];
+    for (const { body } of [...attempts, await a.get(url)]) {
+      expect(body).toContain('<strong>cancelado</strong>');
+      expect(body).not.toContain('name="capacity"');
+      expect(body).not.toContain(`action="${url}`);
+    }
+    expect(attempts.map((r) => r.statusCode)).toEqual([409, 409, 409, 409]);
+    expect(await snapshot()).toEqual(before);
+  });
+});
