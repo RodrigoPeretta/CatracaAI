@@ -1,0 +1,62 @@
+{
+  "updated": "2026-12-06",
+  "prd": "docs/PRD.md",
+  "features": [
+    {
+      "id": "F01",
+      "name": "Fundação e contas",
+      "wave": 1,
+      "status": "specified",
+      "path": "docs/features/F01-fundacao",
+      "latestReport": null
+    },
+    {
+      "id": "F02",
+      "name": "Eventos e vitrine",
+      "wave": 2,
+      "status": "specified",
+      "path": "docs/features/F02-eventos",
+      "latestReport": null
+    },
+    {
+      "id": "F03",
+      "name": "Compra e pagamento",
+      "wave": 3,
+      "status": "specified",
+      "path": "docs/features/F03-compra",
+      "latestReport": null
+    },
+    {
+      "id": "F04",
+      "name": "API de parceiros",
+      "wave": 4,
+      "status": "specified",
+      "path": "docs/features/F04-api-parceiros",
+      "latestReport": null
+    },
+    {
+      "id": "F05",
+      "name": "Check-in",
+      "wave": 4,
+      "status": "specified",
+      "path": "docs/features/F05-checkin",
+      "latestReport": null
+    },
+    {
+      "id": "F06",
+      "name": "Cancelamento",
+      "wave": 4,
+      "status": "specified",
+      "path": "docs/features/F06-cancelamento",
+      "latestReport": null
+    },
+    {
+      "id": "F07",
+      "name": "Painel",
+      "wave": 5,
+      "status": "specified",
+      "path": "docs/features/F07-painel",
+      "latestReport": null
+    }
+  ]
+}
