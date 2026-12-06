@@ -30,7 +30,7 @@
       "id": "F04",
       "name": "API de parceiros",
       "wave": 4,
-      "status": "implementing",
+      "status": "evaluating",
       "path": "docs/features/F04-api-parceiros",
       "latestReport": null
     },
@@ -38,7 +38,7 @@
       "id": "F05",
       "name": "Check-in",
       "wave": 4,
-      "status": "implementing",
+      "status": "evaluating",
       "path": "docs/features/F05-checkin",
       "latestReport": null
     },
@@ -46,7 +46,7 @@
       "id": "F06",
       "name": "Cancelamento",
       "wave": 4,
-      "status": "implementing",
+      "status": "evaluating",
       "path": "docs/features/F06-cancelamento",
       "latestReport": null
     },
