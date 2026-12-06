@@ -1,5 +1,7 @@
 import type { FastifyInstance } from 'fastify';
+import { settleDueTickets } from '../src/modules/gateway/worker.ts';
 import { toInputValue } from '../src/shared/dates.ts';
+import { query } from '../src/shared/db.ts';
 import { SEED_USERS } from '../src/shared/seed.ts';
 
 export const [ORGANIZER_A, ORGANIZER_B, PARTICIPANT] = SEED_USERS;
@@ -68,4 +70,28 @@ export async function createPublishedEvent(organizer: Browser, overrides: Record
   const response = await organizer.post(`/organizer/events/${id}/publish`);
   if (response.statusCode !== 303) throw new Error(`publicação falhou: ${response.statusCode}`);
   return id;
+}
+
+export const CARD = {
+  approved: '4000000000000001',
+  declined: '4000000000000002',
+  slowApproved: '4000000000000003',
+  slowDeclined: '4000000000000004',
+};
+
+export function buy(participant: Browser, eventId: string, cardNumber = CARD.approved) {
+  return participant.post(`/events/${eventId}/purchases`, { cardNumber });
+}
+
+/** Faz o gateway responder agora a todas as compras pendentes do evento. */
+export async function settle(eventId: string): Promise<void> {
+  await query('UPDATE tickets SET gateway_due_at = now() WHERE event_id = $1', [eventId]);
+  await settleDueTickets();
+}
+
+export function ticketsOf(eventId: string) {
+  return query<{ id: string; code: string; status: string; paid_cents: number; checked_in_at: Date | null }>(
+    'SELECT id, code, status, paid_cents, checked_in_at FROM tickets WHERE event_id = $1 ORDER BY created_at',
+    [eventId],
+  );
 }

@@ -30,6 +30,7 @@ export function html(strings: TemplateStringsArray, ...values: unknown[]): Html 
 function navigation(user: User | null): Html {
   if (!user) return html`<a href="/login">Entrar</a> <a href="/signup">Criar conta</a>`;
   return html`${user.role === 'organizer' && html`<a href="/organizer/events">Meus eventos</a>`}
+    ${user.role === 'participant' && html`<a href="/my-tickets">Meus ingressos</a>`}
     <span>${user.name}</span>
     <form method="post" action="/logout"><button>Sair</button></form>`;
 }

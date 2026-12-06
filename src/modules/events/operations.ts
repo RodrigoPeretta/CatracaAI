@@ -1,4 +1,5 @@
 import { withTransaction } from '../../shared/db.ts';
+import { countOccupiedSeats } from '../tickets/tickets.ts';
 import { lockEvent, setEventStatus, updateEvent } from './events.ts';
 import type { EventInput } from './events.ts';
 
@@ -7,6 +8,8 @@ export async function editEvent(eventId: string, input: EventInput): Promise<str
   return withTransaction(async (tx) => {
     const event = await lockEvent(tx, eventId);
     if (event.status === 'cancelled') return 'Evento cancelado não pode ser editado';
+    const occupied = await countOccupiedSeats(tx, eventId);
+    if (input.capacity < occupied) return `A lotação não pode ser menor que as vagas ocupadas (${occupied})`;
     await updateEvent(tx, eventId, input);
     return null;
   });
