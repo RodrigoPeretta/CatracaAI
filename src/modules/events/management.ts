@@ -35,7 +35,7 @@ export async function sendManagementPage(
       ${sections}
       <h2>Dados do evento</h2>
       ${event.status === 'cancelled'
-        ? html`<p>Evento cancelado não pode ser editado.</p>`
+        ? html`<p>Os dados não podem mais ser alterados.</p>`
         : eventForm(url, 'Salvar', options.form ?? formValues(event))}`,
   });
 }
