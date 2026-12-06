@@ -4,7 +4,18 @@ import { buildApp } from '../src/app.ts';
 import { cancelEvent } from '../src/modules/cancellation/operations.ts';
 import { settleDueTickets } from '../src/modules/gateway/worker.ts';
 import { pool, query } from '../src/shared/db.ts';
-import { Browser, buy, CARD, createEvent, createPublishedEvent, ORGANIZER_A, settle, ticketsOf } from './helpers.ts';
+import {
+  Browser,
+  buy,
+  CARD,
+  createEvent,
+  createPublishedEvent,
+  eventFields,
+  ORGANIZER_A,
+  ORGANIZER_B,
+  settle,
+  ticketsOf,
+} from './helpers.ts';
 
 let app: FastifyInstance;
 let a: Browser;
@@ -74,5 +85,71 @@ describe('F06 operação de cancelamento', () => {
     await settle(id);
     await settleDueTickets();
     expect(await statuses(id)).toEqual(['cancelled', 'cancelled']);
+  });
+});
+
+describe('F06 página de gestão', () => {
+  const url = (id: string) => `/organizer/events/${id}`;
+
+  it('o dono cancela publicado; rascunho e já cancelado dão 409 (R11)', async () => {
+    const id = await createEvent(a);
+    const draft = await a.post(`${url(id)}/cancel`);
+    expect(draft.statusCode).toBe(409);
+    expect(draft.body).toContain('Só um evento publicado pode ser cancelado');
+
+    await a.post(`${url(id)}/publish`);
+    const done = await a.post(`${url(id)}/cancel`);
+    expect([done.statusCode, done.headers.location]).toEqual([303, url(id)]);
+    expect((await a.get(url(id))).body).toContain('<strong>cancelado</strong>');
+
+    const again = await a.post(`${url(id)}/cancel`);
+    expect(again.statusCode).toBe(409);
+    expect(again.body).toContain('Só um evento publicado pode ser cancelado');
+  });
+
+  it('o botão só aparece em evento publicado', async () => {
+    const id = await createEvent(a);
+    const button = `<form method="post" action="${url(id)}/cancel"><button>`;
+    expect((await a.get(url(id))).body).not.toContain(button);
+    await a.post(`${url(id)}/publish`);
+    expect((await a.get(url(id))).body).toContain(button);
+    await a.post(`${url(id)}/cancel`);
+    expect((await a.get(url(id))).body).not.toContain(button);
+  });
+
+  it('o evento cancelado sai da vitrine e não aceita compra (R02, R11)', async () => {
+    const fields = eventFields();
+    const id = await createPublishedEvent(a, fields);
+    expect((await participant.get('/')).body).toContain(fields.name);
+    await a.post(`${url(id)}/cancel`);
+    expect((await participant.get('/')).body).not.toContain(fields.name);
+    expect((await participant.get(`/events/${id}`)).statusCode).toBe(404);
+    expect((await buy(participant, id)).statusCode).toBe(404);
+    expect(await ticketsOf(id)).toEqual([]);
+  });
+
+  it('só o dono cancela (R13)', async () => {
+    const fields = eventFields();
+    const id = await eventWithTickets(fields);
+    const b = await new Browser(app).login(ORGANIZER_B);
+    const other = await b.post(`${url(id)}/cancel`);
+    expect(other.statusCode).toBe(404);
+    expect(other.body).not.toContain(fields.name);
+    expect((await participant.post(`${url(id)}/cancel`)).statusCode).toBe(403);
+    const visitor = await new Browser(app).post(`${url(id)}/cancel`);
+    expect([visitor.statusCode, visitor.headers.location]).toEqual([303, '/login']);
+    expect((await a.post(`${url('evt_0')}/cancel`)).statusCode).toBe(404);
+    expect(await eventStatus(id)).toBe('published');
+    expect(await statuses(id)).toEqual(['confirmed', 'declined', 'pending']);
+  });
+
+  it('Meus ingressos mostra estornado, recusado e cancelado', async () => {
+    const id = await eventWithTickets();
+    await a.post(`${url(id)}/cancel`);
+    const rows = (await participant.get('/my-tickets')).body.split('<tr>');
+    const labels = ['estornado', 'recusado', 'cancelado'];
+    for (const [i, ticket] of (await ticketsOf(id)).entries()) {
+      expect(rows.find((r) => r.includes(ticket.code))).toContain(`<td>${labels[i]}</td>`);
+    }
   });
 });
